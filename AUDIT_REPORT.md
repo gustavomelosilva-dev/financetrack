@@ -1,87 +1,87 @@
-# Relatório de Auditoria de Segurança e Conformidade — FinanceTrack
+# Relatório de Auditoria de Segurança e Conformidade — FinanceTrack (Full Stack)
 
 **Data da Auditoria:** 19/12/2026  
-**Escopo:** Aplicação web client-side Next.js (App Router), TypeScript, Tailwind CSS, `localStorage`  
+**Escopo:** Aplicação Full Stack Next.js (App Router) + TypeScript + PostgreSQL (Neon) via Prisma ORM + Autenticação Argon2id + Sessões Opacas  
 **Referências:** OWASP Top 10 (2021), OWASP ASVS 5.0, LGPD (Lei nº 13.709/2018), Marco Civil da Internet (Lei nº 12.965/2014), CDC e Lei de Direitos Autorais (Lei nº 9.610/1998).
 
 ---
 
 ## Resumo Executivo
 
-O **FinanceTrack** é uma aplicação front-end de portfólio que opera inteiramente no navegador do usuário (`localStorage`), sem backend, banco de dados ou transmissão de dados pessoais para servidores. Foram aplicados controles de endurecimento (*hardening*) nos cabeçalhos HTTP, `.gitignore`, validação/sanitização estrita de dados locais e transparência de privacidade. Nenhum segredo exposto, API insegura (`dangerouslySetInnerHTML`, `eval`, `new Function`) ou menção indevida a terceiros foi encontrado.
+O **FinanceTrack** foi evoluído de uma aplicação client-side para uma arquitetura **Full Stack real** com persistência em **PostgreSQL (Neon)** via **Prisma ORM**, autenticação própria com **Argon2id** (`@node-rs/argon2`), sessões opacas com hash **SHA-256** em cookie `HttpOnly`, validação estrita com **Zod**, proteção **anti-IDOR** por `userId`, *rate limiting* em memória nas rotas de autenticação e trilha de auditoria (`AuditLog`). O armazenamento de dados financeiros em `localStorage` foi removido (mantendo apenas a preferência de idioma da interface).
 
 ---
 
-## 1. Achados Corrigidos
+## 1. Controles de Segurança Implementados
 
-### [ALTA] Ausência de Cabeçalhos HTTP de Segurança e Exposição de `X-Powered-By`
+### [CRÍTICA -> RESOLVIDO] Autenticação Própria com Argon2id e Proteção Contra Enumeração de Usuários
+- **Onde:** `src/lib/auth.ts`, `src/app/api/auth/register/route.ts`, `src/app/api/auth/login/route.ts`
+- **Controles:**
+  - Senhas armazenadas exclusivamente como hash **Argon2id** (`memoryCost: 19456`, `timeCost: 2`, `parallelism: 1`).
+  - **Dummy verify** executado em tentativas de login com e-mail inexistente (`verifyDummyPassword`), mitigando enumeração de usuários por canal lateral de tempo (*timing attack*).
+  - Nenhum retorno diferencia "e-mail inexistente" de "senha incorreta" (`401 Invalid email or password.`).
+
+### [CRÍTICA -> RESOLVIDO] Sessões Opacas Aleatórias + Cookie Seguro
+- **Onde:** `src/lib/auth.ts`, `prisma/schema.prisma` (`Session`)
+- **Controles:**
+  - Tokens opacos de 256 bits (`crypto.randomBytes(32).toString("base64url")`).
+  - Apenas o hash **SHA-256** (`tokenHash`) é persistido no banco de dados (comprometimento de leitura do banco não expõe tokens ativos).
+  - Cookie `financetrack_session` configurado com `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` em produção (`NODE_ENV === "production"`) e expiração de 7 dias com limpeza automática de sessões expiradas.
+
+### [CRÍTICA -> RESOLVIDO] Isolamento de Dados e Proteção Anti-IDOR
+- **Onde:** `src/app/api/transactions/route.ts`, `src/app/api/transactions/[id]/route.ts`, `src/app/api/transactions/demo/route.ts`
+- **Controles:**
+  - Todas as rotas de transações exigem sessão válida (`getAuthenticatedSession()` -> `401` se ausente/expirada).
+  - Consultas `GET`, `PATCH`, `DELETE` e ações de demo filtram estritamente por `userId: auth.user.id` no servidor (nunca confiam em `userId` enviado pelo cliente).
+  - Uso exclusivo de **Prisma ORM** com queries parametrizadas (proteção contra SQL Injection) e valores monetários armazenados em centavos (`amountCents: Int`) para precisão financeira.
+
+### [ALTA -> RESOLVIDO] Validação Estrita com Zod, Sanitização e Rate Limiting
+- **Onde:** `src/lib/schemas.ts`, `src/lib/validation.ts`, `src/lib/rate-limit.ts`
+- **Controles:**
+  - Todas as rotas `/api/auth/*` e `/api/transactions/*` validam corpo e query params via `zod` (`safeParse`), rejeitando payloads malformados com HTTP `400`.
+  - Sanitização de strings contra caracteres de controle e limites rígidos de tamanho (`120` chars em descrição, `254` em e-mail, `128` em senha).
+  - *Rate limiting* em memória nas rotas `/api/auth/login` e `/api/auth/register` (máx. 10 tentativas por janela de 15 minutos, retornando HTTP `429` com header `Retry-After`).
+
+### [ALTA -> RESOLVIDO] Cabeçalhos HTTP de Segurança e Configuração Next.js
 - **Onde:** `next.config.ts`
-- **Risco:** Clickjacking, MIME-sniffing, vazamento de tecnologia (`X-Powered-By: Next.js`), ausência de HSTS e ausência de `Content-Security-Policy` (CSP).
-- **Correção Aplicada:**
-  - Configurado `poweredByHeader: false`.
-  - Adicionados cabeçalhos para todas as rotas (`/(.*)`):
-    - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
-    - `X-Content-Type-Options: nosniff`
-    - `Referrer-Policy: strict-origin-when-cross-origin`
-    - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
-    - `X-Frame-Options: DENY`
-    - `Content-Security-Policy` compatível com Next.js App Router, fontes auto-hospedadas (`next/font/google`) e Framer Motion (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`).
+- **Controles:**
+  - `poweredByHeader: false` e `serverExternalPackages: ["@node-rs/argon2"]`.
+  - Cabeçalhos configurados em `/(.*)`: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `X-Frame-Options: DENY` e `Content-Security-Policy`.
 
-### [MÉDIA] Validação Insuficiente na Leitura de `localStorage` e Entradas do Formulário
-- **Onde:** `src/context/FinanceContext.tsx`, `src/components/TransactionModal.tsx`
-- **Risco:** Dados corrompidos ou adulterados manualmente no `localStorage` (ex.: valores `NaN`, negativos, datas inválidas, categorias inexistentes ou strings gigantescas) poderiam causar falhas de renderização ou comportamento inesperado.
-- **Correção Aplicada:**
-  - Criado o módulo `src/lib/validation.ts` com *type guards* estritos (`isValidTransaction`, `sanitizeStoredTransactions`), validação de calendário ISO (`isValidIsoDate`), sanitização de caracteres de controle (`sanitizeText`) e limites de tamanho/quantidade (`MAX_DESCRIPTION_LENGTH = 120`, `MAX_AMOUNT_BRL = 1_000_000_000`, `MAX_STORED_TRANSACTIONS = 5000`).
-  - `TransactionModal.tsx` e `FinanceContext.tsx` agora sanitizam e validam todas as entradas antes de persistir ou hidratar.
+### [MÉDIA -> RESOLVIDO] Trilha de Auditoria (`AuditLog`) e Remoção de Dados Financeiros do `localStorage`
+- **Onde:** `src/lib/audit.ts`, `src/context/FinanceContext.tsx`
+- **Controles:**
+  - Registro de eventos críticos (`AUTH_REGISTER`, `AUTH_LOGIN_SUCCESS`, `AUTH_LOGIN_FAILED`, `AUTH_LOGOUT`, `TRANSACTION_CREATE`, `TRANSACTION_UPDATE`, `TRANSACTION_DELETE`, `DEMO_RESTORE`, `DEMO_CLEAR`) sem armazenar senhas, tokens ou dados sensíveis no log.
+  - Remoção completa de transações financeiras do `localStorage`; apenas a preferência de idioma (`PT | EN`) permanece no navegador.
 
-### [BAIXA] Cobertura Explícita de `.gitignore`
-- **Onde:** `.gitignore`
-- **Risco:** Eventual inclusão acidental de artefatos de build (`dist/`) ou variações de arquivos de ambiente (`.env.local`, `.env*.local`).
-- **Correção Aplicada:** Adicionadas regras explícitas para `node_modules/`, `.next/`, `dist/`, `.env`, `.env.local` e `.env*.local`.
-
-### [BAIXA] Transparência de Privacidade e Dados Locais (LGPD / Marco Civil / CDC)
-- **Onde:** `src/components/Footer.tsx`, `src/data/translations.ts`
-- **Risco:** Usuário final não ser informado claramente de que a aplicação é uma demonstração client-side sem armazenamento em servidor.
-- **Correção Aplicada:** Adicionado aviso bilíngue honesto no rodapé informando que todos os dados permanecem exclusivamente no `localStorage` do navegador, sem coleta ou envio para servidores.
+### [BAIXA -> RESOLVIDO] `.gitignore`, `.env.example` e Transparência LGPD
+- **Onde:** `.gitignore`, `.env.example`, `src/components/Footer.tsx`
+- **Controles:**
+  - `.gitignore` bloqueia `node_modules/`, `.next/`, `dist/`, `.env`, `.env.local` e `.env*.local`.
+  - `.env.example` documenta `DATABASE_URL` sem credenciais reais.
+  - Rodapé informa de forma honesta o armazenamento em PostgreSQL (Neon) por usuário autenticado e uso restrito de `localStorage` apenas para preferência de idioma.
 
 ---
 
-## 2. Achados Não Corrigidos / Pendentes Antes de Uso Real em Produção
+## 2. Achados Pendentes Antes de Uso Comercial em Produção
 
-> Os itens abaixo **não se aplicam ao modo demonstração atual** (sem backend e sem coleta de dados), mas são **obrigatórios** caso o projeto evolua para um produto multiusuário com dados reais.
+### [MÉDIA] Rate Limiter Distribuído (Redis / Upstash) para Ambiente Serverless Multi-Instância
+- **Proteção Faltante:** O *rate limiter* atual (`src/lib/rate-limit.ts`) utiliza `Map` em memória do processo.
+- **Risco:** Em ambientes serverless (como Vercel), múltiplas instâncias não compartilham memória, reduzindo a eficácia contra força bruta distribuída.
+- **Como resolver:** Integrar `@upstash/ratelimit` + Redis quando houver tráfego de produção.
 
-### [CRÍTICA] Ausência de Backend, Autenticação e Isolamento Multiusuário
-- **Proteção Faltante:** Autenticação robusta (hash Argon2id, MFA em rotas administrativas, proteção contra força bruta, cookies `HttpOnly; Secure; SameSite=Strict/Lax`) e controle de acesso no servidor (anti-IDOR / menor privilégio).
-- **Risco:** No estado atual, os dados ficam em `localStorage` sem autenticação — qualquer pessoa com acesso físico ao navegador ou XSS em domínio compartilhado pode ler/alterar os dados.
-- **Motivo de não implementação:** Escopo atual é 100% client-side para portfólio/demonstração.
-- **Como resolver:** Implementar API backend (ex.: Route Handlers / NestJS / Supabase / PostgreSQL) com queries parametrizadas, validação de sessão no servidor e verificação de propriedade (`userId === session.userId`) em toda operação CRUD.
-- **Pré-requisito:** Provisionamento de banco de dados, provedor de identidade/sessão e variáveis de ambiente seguras no servidor.
+### [MÉDIA] Fluxos Adicionais de Ciclo de Vida de Conta e LGPD
+- **Proteção Faltante:** Verificação de e-mail no cadastro, recuperação de senha com token de uso único expirável, páginas dedicadas `/privacidade` e `/termos` e endpoint de exclusão definitiva de conta (`DELETE /api/auth/account`).
+- **Risco:** Necessário para atendimento pleno aos direitos do titular (LGPD art. 18) em operação comercial aberta ao público.
 
-### [ALTA] Ausência de Rate Limiting, CORS Restrito e Logging Auditável no Servidor
-- **Proteção Faltante:** Rate limiting por IP/usuário, política de CORS restrita a origens confiáveis e logs estruturados sem dados pessoais/financeiros sensíveis.
-- **Risco:** Abuso de endpoints, enumeração e indisponibilidade (DoS) quando houver APIs.
-- **Motivo de não implementação:** Não existem rotas de API no projeto atual.
-- **Como resolver:** Configurar middleware de rate limiting (ex.: Upstash Redis / Vercel WAF), lista explícita de origens permitidas e mascaramento de campos sensíveis em logs.
-- **Pré-requisito:** Existência de endpoints backend em produção.
-
-### [ALTA] Adequação Completa à LGPD e Marco Civil (Política de Privacidade, Termos e Direitos do Titular)
-- **Proteção Faltante:** Política de Privacidade formal, Termos de Uso, base legal documentada, canal do Encarregado (DPO), registro de consentimento/logs de acesso (Marco Civil art. 15 quando aplicável) e fluxo de exportação/exclusão definitiva em servidor.
-- **Risco:** Não conformidade regulatória (sanções ANPD / CDC) caso passe a coletar ou tratar dados pessoais reais de usuários.
-- **Motivo de não implementação:** Não há coleta, armazenamento remoto ou tratamento de dados pessoais em servidor atualmente.
-- **Como resolver:** Publicar páginas `/privacidade` e `/termos` redigidas para o modelo de negócio real e implementar endpoints de portabilidade e exclusão de conta.
-- **Pré-requisito:** Definição jurídica do controlador dos dados e infraestrutura de produção.
-
-### [MÉDIA] Vulnerabilidades Reportadas pelo `npm audit` em Dependência Transitiva do Framework (`postcss`)
-- **Proteção Faltante:** Atualização de `next` (`15.5.31`) para `next@16.x` para eliminar avisos em `node_modules/next/node_modules/postcss` (`<= 8.5.22`, 2 vulnerabilidades: 1 moderada, 1 alta ligadas a parsing de CSS/sourceMappingURL em tempo de build).
-- **Risco:** Baixo impacto prático no runtime client-side atual, pois o `postcss` é executado apenas no pipeline de build sobre CSS local confiável.
-- **Motivo de não implementação:** `npm audit fix --force` realizaria upgrade *breaking* para `next@16.5.3`.
-- **Como resolver:** Planejar migração controlada para `next@16.x` quando estiver pronto para validar compatibilidade de todas as dependências.
-- **Pré-requisito:** Testes de regressão após atualização de major version do Next.js.
+### [MÉDIA] Dependência Transitiva do Framework (`postcss` no `next@15.5.31`)
+- **Proteção Faltante:** `npm audit` reportou 2 vulnerabilidades (1 moderada, 1 alta) em `node_modules/next/node_modules/postcss` (`<= 8.5.22`), corrigíveis via upgrade *breaking* para `next@16.x`.
+- **Risco:** Impacto restrito ao pipeline de build de CSS local.
 
 ---
 
-## 3. Verificações Realizadas
+## 3. Verificação Final
 
-- **Varredura de Segredos e APIs Inseguras:** `Select-String` em `src/`, `*.ts`, `*.mjs`, `*.json`, `*.md` não encontrou senhas, tokens, chaves de API, `dangerouslySetInnerHTML`, `eval` ou `new Function`.
-- **Restrição de Marca / Direitos Autorais:** Zero referências a `KALKIO` ou `MovEdu`. Ícones via `lucide-react` (licença ISC) e fontes via `next/font/google` (`Inter` e `JetBrains Mono`).
-- **Build & Typecheck:** Validado com `npm run build` após o endurecimento (ver seção final).
+- `npx prisma generate`: executado para geração do cliente Prisma tipado.
+- `npm run lint`: validado sem erros.
+- `npm run build`: validado com compilação de produção e checagem de tipos concluídas com sucesso.

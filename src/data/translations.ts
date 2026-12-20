@@ -10,6 +10,23 @@ export interface TranslationDictionary {
     clearAll: string;
     confirmClear: string;
     demoRestored: string;
+    logout: string;
+  };
+  auth: {
+    loginTab: string;
+    registerTab: string;
+    welcomeTitle: string;
+    welcomeSubtitle: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    passwordLabel: string;
+    passwordPlaceholder: string;
+    loginButton: string;
+    registerButton: string;
+    loading: string;
+    securityNote: string;
   };
   summary: {
     currentBalance: string;
@@ -90,6 +107,25 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       clearAll: "Limpar Tudo",
       confirmClear: "Deseja realmente apagar todas as transações?",
       demoRestored: "Dados demo restaurados",
+      logout: "Sair",
+    },
+    auth: {
+      loginTab: "Entrar",
+      registerTab: "Criar Conta",
+      welcomeTitle: "Controle financeiro seguro",
+      welcomeSubtitle:
+        "Acesse sua conta para gerenciar transações persistidas em PostgreSQL.",
+      nameLabel: "Nome completo",
+      namePlaceholder: "Gustavo Melo Silva",
+      emailLabel: "E-mail",
+      emailPlaceholder: "voce@exemplo.com",
+      passwordLabel: "Senha",
+      passwordPlaceholder: "Mínimo de 8 caracteres",
+      loginButton: "Entrar no FinanceTrack",
+      registerButton: "Criar conta e iniciar",
+      loading: "Autenticando...",
+      securityNote:
+        "Senhas protegidas com Argon2id e sessões via cookie HttpOnly.",
     },
     summary: {
       currentBalance: "Saldo Atual",
@@ -169,7 +205,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       role: "Full Stack Developer",
       portfolio: "Portfólio",
       privacyNotice:
-        "Aplicação de demonstração: todos os registros permanecem apenas no localStorage do seu navegador, sem coleta ou envio de dados a servidores.",
+        "Dados financeiros persistidos em PostgreSQL (Neon) por usuário autenticado. O localStorage armazena apenas sua preferência de idioma (PT/EN).",
     },
   },
   en: {
@@ -182,6 +218,25 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       clearAll: "Clear All",
       confirmClear: "Are you sure you want to clear all transactions?",
       demoRestored: "Demo data restored",
+      logout: "Sign out",
+    },
+    auth: {
+      loginTab: "Sign In",
+      registerTab: "Create Account",
+      welcomeTitle: "Secure personal finance",
+      welcomeSubtitle:
+        "Sign in to manage transactions persisted in PostgreSQL.",
+      nameLabel: "Full name",
+      namePlaceholder: "Gustavo Melo Silva",
+      emailLabel: "Email",
+      emailPlaceholder: "you@example.com",
+      passwordLabel: "Password",
+      passwordPlaceholder: "At least 8 characters",
+      loginButton: "Sign In to FinanceTrack",
+      registerButton: "Create account & start",
+      loading: "Authenticating...",
+      securityNote:
+        "Passwords hashed with Argon2id and sessions secured via HttpOnly cookies.",
     },
     summary: {
       currentBalance: "Current Balance",
@@ -261,7 +316,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       role: "Full Stack Developer",
       portfolio: "Portfolio",
       privacyNotice:
-        "Portfolio demo: all records remain strictly in your browser localStorage, with no server-side data collection or transmission.",
+        "Financial data is persisted in PostgreSQL (Neon) per authenticated user. localStorage only stores your UI language preference (PT/EN).",
     },
   },
 };

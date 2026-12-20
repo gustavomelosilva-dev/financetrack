@@ -1,5 +1,7 @@
 export type Language = "pt" | "en";
 
+export type Currency = "BRL" | "USD";
+
 export type TransactionType = "income" | "expense";
 
 export type CategoryId =
@@ -12,12 +14,21 @@ export type CategoryId =
 
 export type PaymentMethodId = "pix" | "card" | "debit" | "transfer";
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
 export interface Transaction {
   id: string;
   description: string;
   type: TransactionType;
-  /** Amount stored in base currency (BRL) */
+  /** Amount in major units (e.g. 125.50) */
   amount: number;
+  /** Amount stored in integer cents for financial precision */
+  amountCents: number;
+  currency: Currency;
   category: CategoryId;
   /** ISO date string YYYY-MM-DD */
   date: string;

@@ -57,6 +57,7 @@ export function TransactionModal({
   const [method, setMethod] = useState<PaymentMethodId>("pix");
   const [date, setDate] = useState(getTodayIso());
   const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -99,7 +100,7 @@ export function TransactionModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanDescription = sanitizeText(description);
     const numericAmount = parseFloat(amount.replace(",", "."));
@@ -116,22 +117,38 @@ export function TransactionModal({
       return;
     }
 
+    const amountCents = Math.round(baseBrlAmount * 100);
+    if (amountCents <= 0) {
+      setError(t.modal.validationError);
+      return;
+    }
+
     const payload = {
       description: cleanDescription,
       type,
-      amount: Math.round(baseBrlAmount * 100) / 100,
+      amountCents,
+      currency: "BRL" as const,
       category,
       method,
       date,
     };
 
-    if (editingTransaction) {
-      updateTransaction(editingTransaction.id, payload);
-    } else {
-      addTransaction(payload);
+    setIsSaving(true);
+    setError("");
+    try {
+      if (editingTransaction) {
+        await updateTransaction(editingTransaction.id, payload);
+      } else {
+        await addTransaction(payload);
+      }
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : t.modal.validationError
+      );
+    } finally {
+      setIsSaving(false);
     }
-
-    onClose();
   };
 
   return (
@@ -327,7 +344,8 @@ export function TransactionModal({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition-all hover:bg-[#5558E6]"
+                  disabled={isSaving}
+                  className="rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition-all hover:bg-[#5558E6] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {editingTransaction ? t.modal.save : t.modal.create}
                 </button>

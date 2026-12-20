@@ -2,14 +2,17 @@
 
 import React, { useState } from "react";
 import { AnalyticsSection } from "@/components/AnalyticsSection";
+import { AuthView } from "@/components/AuthView";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SummaryCards } from "@/components/SummaryCards";
 import { TransactionModal } from "@/components/TransactionModal";
 import { TransactionSection } from "@/components/TransactionSection";
+import { useFinance } from "@/context/FinanceContext";
 import { Transaction } from "@/types/finance";
 
 export function FinanceDashboard() {
+  const { user, isAuthLoading } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<Transaction | null>(null);
@@ -28,6 +31,21 @@ export function FinanceDashboard() {
     setIsModalOpen(false);
     setEditingTransaction(null);
   };
+
+  if (isAuthLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0A0A0F] text-[#9CA3AF]">
+        <div className="flex items-center gap-3 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#12121A] px-5 py-3 font-mono text-xs">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#22D3EE]" />
+          <span>FinanceTrack</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthView />;
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[#0A0A0F] text-[#F3F4F6]">

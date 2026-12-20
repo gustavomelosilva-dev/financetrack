@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import {
   Activity,
+  LogOut,
   Plus,
   RotateCcw,
   Trash2,
@@ -19,6 +20,8 @@ export function Header({ onNewTransaction }: HeaderProps) {
     language,
     setLanguage,
     t,
+    user,
+    logout,
     restoreDemo,
     clearAllTransactions,
     transactions,
@@ -131,6 +134,21 @@ export function Header({ onNewTransaction }: HeaderProps) {
             <Plus className="h-4 w-4" />
             <span>{t.header.newTransaction}</span>
           </button>
+
+          {/* User & Logout */}
+          {user && (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title={`${user.name} · ${t.header.logout}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#12121A] px-3 py-2 text-xs font-medium text-[#9CA3AF] transition-colors hover:border-rose-500/30 hover:text-rose-300"
+            >
+              <span className="hidden max-w-[110px] truncate text-[#F3F4F6] lg:inline">
+                {user.name.split(" ")[0]}
+              </span>
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </header>
